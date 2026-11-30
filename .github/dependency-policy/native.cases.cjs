@@ -184,6 +184,7 @@ function harness() {
       requiredChecks: h.protection.required_status_checks.checks.filter(
         (c) => c.context !== policy.CONTEXT,
       ),
+      canary: null,
       ...overrides,
     });
   h.merged = () => h.calls.some((c) => c.name === "merge");
@@ -890,11 +891,10 @@ function assertCanaryBlocked(h) {
   );
 }
 
-test("committed canary and activation are empty and legacy queue revocation still runs", async () => {
+test("committed activation stays disabled and legacy queue revocation still runs", async () => {
   const config = JSON.parse(
     fs.readFileSync(".github/dependency-policy/activation.json", "utf8"),
   );
-  assert.equal(config.canary, null);
   assert.equal(config.enabled, false);
   assert.equal(config.hostPrerequisitesVerified, false);
   const h = canaryHarness();
@@ -903,6 +903,7 @@ test("committed canary and activation are empty and legacy queue revocation stil
     enabled: undefined,
     hostPrerequisitesVerified: undefined,
     policy: undefined,
+    canary: undefined,
   });
   assert.equal(h.pr.auto_merge, null);
   assert.deepEqual(h.logs, []);
@@ -911,6 +912,60 @@ test("committed canary and activation are empty and legacy queue revocation stil
     h.calls.some((c) => c.name === "files"),
     false,
   );
+});
+
+test("committed canary config observes only its selected PR and expires closed", async () => {
+  const config = JSON.parse(
+    fs.readFileSync(".github/dependency-policy/activation.json", "utf8"),
+  );
+  const h = canaryHarness();
+  const selectedCanary = config.canary;
+  if (selectedCanary !== null) {
+    h.pr.number = selectedCanary.pr;
+    h.pr.node_id = `PR${selectedCanary.pr}`;
+    await h.execute(undefined, {
+      enabled: undefined,
+      hostPrerequisitesVerified: undefined,
+      policy: undefined,
+      canary: undefined,
+      now: () => selectedCanary.issuedAt,
+    });
+    assert.deepEqual(h.logs, [
+      `Canary PR ${selectedCanary.pr} at ${CANARY_HEAD}: eligible (observation only)`,
+    ]);
+    assertCanaryBlocked(h);
+    assert.equal(h.calls.filter((c) => c.name === "files").length, 1);
+
+    const expired = canaryHarness();
+    expired.pr.number = selectedCanary.pr;
+    expired.pr.node_id = `PR${selectedCanary.pr}`;
+    await expired.execute(undefined, {
+      enabled: undefined,
+      hostPrerequisitesVerified: undefined,
+      policy: undefined,
+      canary: undefined,
+      now: () => selectedCanary.expiresAt,
+    });
+    assert.deepEqual(expired.logs, []);
+    assert.equal(
+      expired.calls.some((c) => c.name === "files"),
+      false,
+    );
+    assertCanaryBlocked(expired);
+  } else {
+    await h.execute(undefined, {
+      enabled: undefined,
+      hostPrerequisitesVerified: undefined,
+      policy: undefined,
+      canary: undefined,
+    });
+    assert.deepEqual(h.logs, []);
+    assert.equal(
+      h.calls.some((c) => c.name === "files"),
+      false,
+    );
+    assertCanaryBlocked(h);
+  }
 });
 
 for (const [name, canary, time = START] of [

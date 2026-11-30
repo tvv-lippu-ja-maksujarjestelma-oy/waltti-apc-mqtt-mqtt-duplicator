@@ -1,7 +1,11 @@
 {
   "enabled": false,
   "hostPrerequisitesVerified": false,
-  "canary": null,
+  "canary": {
+    "pr": 74,
+    "issuedAt": 1796052805150,
+    "expiresAt": 1796139205150
+  },
   "requiredChecks": [
     {
       "context": "CodeQL",
