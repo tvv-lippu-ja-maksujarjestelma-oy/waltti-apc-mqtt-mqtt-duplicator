@@ -3,8 +3,8 @@
   "hostPrerequisitesVerified": false,
   "canary": {
     "pr": 74,
-    "issuedAt": 1796052805150,
-    "expiresAt": 1796139205150
+    "issuedAt": 1796630941063,
+    "expiresAt": 1796717341063
   },
   "requiredChecks": [
     {
